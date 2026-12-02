@@ -1,0 +1,8 @@
+pyTelegramBotAPI>=4.37.0
+python-dotenv>=1.0.0
+aiohttp>=3.14.0
+requests>=2.34.0
+PySocks>=1.7.1
+pytest>=8.0.0
+yt-dlp>=2026.11.0
+imageio-ffmpeg>=0.8.0

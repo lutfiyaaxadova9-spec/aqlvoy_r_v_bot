@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: aqlvoy-r-v-bot
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PROXY_URL
+        sync: false
+      - key: INSTAGRAM_COOKIES_FILE
+        sync: false

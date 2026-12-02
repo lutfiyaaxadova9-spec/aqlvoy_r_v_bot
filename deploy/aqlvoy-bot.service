@@ -1,0 +1,17 @@
+[Unit]
+Description=Aqlvoy Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Serveringizdagi foydalanuvchi va loyiha papkasiga moslab o'zgartiring
+User=ubuntu
+WorkingDirectory=/opt/aqlvoy-bot
+EnvironmentFile=/opt/aqlvoy-bot/.env
+ExecStart=/opt/aqlvoy-bot/.venv/bin/python -u /opt/aqlvoy-bot/bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

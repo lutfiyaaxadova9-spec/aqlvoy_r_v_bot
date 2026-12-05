@@ -63,6 +63,7 @@ def register_instagram_handlers(
                         reply_to_message_id=message.message_id,
                         reply_markup=_build_video_note_keyboard(),
                         supports_streaming=True,
+                        timeout=180,
                     )
             safe_delete_message(bot, chat_id, status_msg.message_id)
         except MediaError as exc:

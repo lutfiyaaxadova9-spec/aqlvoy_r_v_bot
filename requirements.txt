@@ -6,3 +6,6 @@ PySocks>=1.7.1
 pytest>=8.0.0
 yt-dlp>=2026.11.0
 imageio-ffmpeg>=0.8.0
+Pillow>=11.0.0
+edge-tts>=7.0.0
+qrcode>=8.0

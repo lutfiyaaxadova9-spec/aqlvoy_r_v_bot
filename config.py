@@ -17,6 +17,7 @@ class Settings:
     instagram_cookies_file: str | None = None
     proxy_url: str | None = None
     healthcheck_port: int | None = None
+    gemini_api_key: str | None = None
 
 
 def parse_optional_port(raw_port: str | None) -> int | None:
@@ -68,10 +69,12 @@ def load_settings(env_path: str | None = None) -> Settings:
     cookies_file = os.getenv("INSTAGRAM_COOKIES_FILE", "").strip() or None
     proxy_url = validate_proxy_url(os.getenv("PROXY_URL"))
     healthcheck_port = parse_optional_port(os.getenv("PORT"))
+    gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip() or None
     return Settings(
         bot_token=token,
         log_level=log_level,
         instagram_cookies_file=cookies_file,
         proxy_url=proxy_url,
         healthcheck_port=healthcheck_port,
+        gemini_api_key=gemini_api_key,
     )

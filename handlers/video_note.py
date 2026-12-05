@@ -75,6 +75,7 @@ def _process_video_to_note(
                     duration=result.duration,
                     length=result.length,
                     reply_to_message_id=reply_to_message_id,
+                    timeout=180,
                 )
 
         safe_delete_message(bot, chat_id, status_msg.message_id)

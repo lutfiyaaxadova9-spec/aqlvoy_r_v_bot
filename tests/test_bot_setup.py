@@ -59,6 +59,8 @@ def test_create_bot_configures_and_resets_proxy():
         "https": "socks5://127.0.0.1:1080",
     }
     assert apihelper.SESSION_TIME_TO_LIVE == 300
+    assert apihelper.CONNECT_TIMEOUT == 30
+    assert apihelper.READ_TIMEOUT == 180
 
     create_bot("123456:TEST_TOKEN", proxy_url=None)
     assert apihelper.proxy is None

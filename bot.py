@@ -6,11 +6,14 @@ from urllib.parse import urlparse
 
 import requests
 from telebot import TeleBot, apihelper
+from telebot.types import BotCommand
 
 from config import load_settings
 from handlers import register_all_handlers
 
 SESSION_TTL_SECONDS = 300
+CONNECT_TIMEOUT_SECONDS = 30
+READ_TIMEOUT_SECONDS = 180
 
 
 class _HealthcheckHandler(BaseHTTPRequestHandler):
@@ -51,18 +54,37 @@ def mask_proxy_url(proxy_url: str) -> str:
 
 
 def configure_telegram_network(proxy_url: str | None = None) -> None:
-    """Configure TeleBot HTTP session TTL and optional HTTP/SOCKS proxy."""
+    """Configure TeleBot HTTP session TTL, timeouts, and optional HTTP/SOCKS proxy."""
     apihelper.SESSION_TIME_TO_LIVE = SESSION_TTL_SECONDS
+    apihelper.CONNECT_TIMEOUT = CONNECT_TIMEOUT_SECONDS
+    apihelper.READ_TIMEOUT = READ_TIMEOUT_SECONDS
     if proxy_url:
         apihelper.proxy = {"http": proxy_url, "https": proxy_url}
     else:
         apihelper.proxy = None
 
 
+def configure_bot_commands(bot: TeleBot) -> None:
+    """Register Telegram chat Menu commands shown next to the input box."""
+    commands = [
+        BotCommand("start", "Bosh menyu va pastki tugmalar"),
+        BotCommand("ertak", "Ovozli ertak va QR-kod yaratish"),
+        BotCommand("story", "Hikoyadan video yaratish"),
+        BotCommand("image", "Rasm ishlash qo'llanmasi"),
+        BotCommand("help", "Barcha imkoniyatlar va yordam"),
+        BotCommand("cancel", "Joriy jarayonni bekor qilish"),
+    ]
+    try:
+        bot.set_my_commands(commands)
+    except Exception as exc:
+        logging.warning("Telegram Menu buyruqlarini sozlab bo'lmadi: %s", exc)
+
+
 def create_bot(
     token: str,
     instagram_cookies_file: str | None = None,
     proxy_url: str | None = None,
+    gemini_api_key: str | None = None,
 ) -> TeleBot:
     """Create and configure a TeleBot instance with all handlers registered."""
     configure_telegram_network(proxy_url=proxy_url)
@@ -71,6 +93,7 @@ def create_bot(
         bot,
         instagram_cookies_file=instagram_cookies_file,
         proxy_url=proxy_url,
+        gemini_api_key=gemini_api_key,
     )
     return bot
 
@@ -98,7 +121,9 @@ def main() -> int:
         settings.bot_token,
         instagram_cookies_file=settings.instagram_cookies_file,
         proxy_url=settings.proxy_url,
+        gemini_api_key=settings.gemini_api_key,
     )
+    configure_bot_commands(bot)
     logging.info("Aqlvoy bot ishga tushirildi...")
     try:
         bot.infinity_polling(skip_pending=True)

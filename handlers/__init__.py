@@ -1,7 +1,14 @@
 from telebot import TeleBot
 
+from handlers.fairytale import register_fairytale_handlers
+from handlers.image_tools import register_image_handlers
 from handlers.instagram import register_instagram_handlers
-from handlers.start import register_fallback_handlers, register_start_handlers
+from handlers.start import (
+    register_bottom_menu_handlers,
+    register_fallback_handlers,
+    register_start_handlers,
+)
+from handlers.story_video import register_story_handlers
 from handlers.video_note import register_video_note_handlers
 
 
@@ -9,6 +16,7 @@ def register_all_handlers(
     bot: TeleBot,
     instagram_cookies_file: str | None = None,
     proxy_url: str | None = None,
+    gemini_api_key: str | None = None,
 ) -> None:
     """Register all bot handler modules in priority order."""
     register_start_handlers(bot)
@@ -16,6 +24,18 @@ def register_all_handlers(
         bot,
         cookies_file=instagram_cookies_file,
         proxy_url=proxy_url,
+    )
+    register_bottom_menu_handlers(bot)
+    register_image_handlers(bot)
+    register_fairytale_handlers(
+        bot,
+        proxy_url=proxy_url,
+        gemini_api_key=gemini_api_key,
+    )
+    register_story_handlers(
+        bot,
+        proxy_url=proxy_url,
+        gemini_api_key=gemini_api_key,
     )
     register_video_note_handlers(bot)
     register_fallback_handlers(bot)

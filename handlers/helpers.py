@@ -13,9 +13,20 @@ def safe_delete_message(bot: TeleBot, chat_id: int, message_id: int) -> None:
         logger.debug("Holat xabarini o'chirib bo'lmadi: %s", message_id)
 
 
-def safe_edit_message(bot: TeleBot, chat_id: int, message_id: int, text: str) -> None:
+def safe_edit_message(
+    bot: TeleBot,
+    chat_id: int,
+    message_id: int,
+    text: str,
+    reply_markup=None,
+) -> None:
     """Xabarni tahrirlaydi; imkoni bo'lmasa yangi xabar yuboradi."""
     try:
-        bot.edit_message_text(text, chat_id=chat_id, message_id=message_id)
+        bot.edit_message_text(
+            text,
+            chat_id=chat_id,
+            message_id=message_id,
+            reply_markup=reply_markup,
+        )
     except Exception:
-        bot.send_message(chat_id, text)
+        bot.send_message(chat_id, text, reply_markup=reply_markup)

@@ -16,9 +16,13 @@ COPY bot.py config.py ./
 COPY handlers ./handlers
 COPY services ./services
 
-RUN useradd --create-home appuser \
+RUN mkdir -p /app/data /app/logs \
+    && useradd --create-home appuser \
     && chown -R appuser:appuser /app
 
 USER appuser
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import os, urllib.request; port = os.getenv('PORT'); port and urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=3).read()"
 
 CMD ["python", "-u", "bot.py"]

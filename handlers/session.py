@@ -17,6 +17,7 @@ class UserSession:
     pending_quick_story_text: str | None = None
     fairytale_text: str = ""
     fairytale_analysis: Any = None
+    assistant_history: list[dict[str, str]] = field(default_factory=list)
 
 
 _LOCK = threading.Lock()
@@ -47,6 +48,17 @@ def clear_story_state(chat_id: int) -> UserSession:
         session.story_voice = "uz_female"
         session.fairytale_text = ""
         session.fairytale_analysis = None
+        return session
+
+
+def clear_assistant_history(chat_id: int) -> UserSession:
+    """Chat uchun AI asistent suhbat tarixini tozalaydi."""
+    with _LOCK:
+        session = _SESSIONS.get(chat_id)
+        if session is None:
+            session = UserSession()
+            _SESSIONS[chat_id] = session
+        session.assistant_history = []
         return session
 
 

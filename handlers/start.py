@@ -8,9 +8,11 @@ from telebot.types import (
     ReplyKeyboardMarkup,
 )
 
-from handlers.session import clear_story_state, get_session
+from handlers.assistant import reply_with_assistant, send_assistant_intro
+from handlers.session import clear_assistant_history, clear_story_state, get_session
 from services.fairytale_store import get_fairytale
 
+MENU_AI = "🤖 AI Asistent"
 MENU_FAIRYTALE = "🧚 Ovozli ertak"
 MENU_STORY = "🎬 Hikoyadan video"
 MENU_IMAGE = "🖼 Rasm ishlash"
@@ -20,6 +22,7 @@ MENU_HELP = "ℹ️ Yordam"
 MENU_CANCEL = "❌ Bekor qilish"
 
 BOTTOM_MENU_TEXTS = {
+    MENU_AI,
     MENU_FAIRYTALE,
     MENU_STORY,
     MENU_IMAGE,
@@ -33,10 +36,10 @@ BOTTOM_MENU_TEXTS = {
 def build_bottom_menu_keyboard() -> ReplyKeyboardMarkup:
     """Chat pastki qismida doimiy ko'rinadigan funksiyalar menyusini yaratadi."""
     markup = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True)
-    markup.row(KeyboardButton(MENU_FAIRYTALE), KeyboardButton(MENU_STORY))
-    markup.row(KeyboardButton(MENU_IMAGE), KeyboardButton(MENU_VIDEO_NOTE))
-    markup.row(KeyboardButton(MENU_INSTAGRAM), KeyboardButton(MENU_HELP))
-    markup.row(KeyboardButton(MENU_CANCEL))
+    markup.row(KeyboardButton(MENU_AI), KeyboardButton(MENU_FAIRYTALE))
+    markup.row(KeyboardButton(MENU_STORY), KeyboardButton(MENU_IMAGE))
+    markup.row(KeyboardButton(MENU_VIDEO_NOTE), KeyboardButton(MENU_INSTAGRAM))
+    markup.row(KeyboardButton(MENU_HELP), KeyboardButton(MENU_CANCEL))
     return markup
 
 
@@ -56,6 +59,7 @@ def _send_help_text(bot: TeleBot, message: Message) -> None:
         message,
         "Yordam va buyruqlar:\n"
         "/start — Bosh menyu va pastki tugmalar\n"
+        "/ai — AI asistent bilan erkin suhbat va yordam\n"
         "/ertak — Ertak qahramonlariga alohida ovoz berish va QR-kod yaratish\n"
         "/story — Hikoya asosida video yaratishni boshlash\n"
         "/image — Rasm ishlash bo'yicha yo'riqnoma\n"
@@ -138,6 +142,7 @@ def register_start_handlers(bot: TeleBot) -> None:
     @bot.message_handler(commands=["cancel"])
     def handle_cancel(message: Message) -> None:
         clear_story_state(message.chat.id)
+        clear_assistant_history(message.chat.id)
         bot.reply_to(
             message,
             "✅ Joriy amal bekor qilindi. Pastdagi menyudan kerakli funksiyani tanlashingiz mumkin.",
@@ -151,7 +156,10 @@ def register_start_handlers(bot: TeleBot) -> None:
             _send_image_guide(bot, call.message.chat.id)
 
 
-def register_bottom_menu_handlers(bot: TeleBot) -> None:
+def register_bottom_menu_handlers(
+    bot: TeleBot,
+    gemini_api_key: str | None = None,
+) -> None:
     """Pastki doimiy funksiyalar menyusi tugmalarini qayta ishlaydi."""
 
     @bot.message_handler(
@@ -161,6 +169,10 @@ def register_bottom_menu_handlers(bot: TeleBot) -> None:
     def handle_bottom_menu_button(message: Message) -> None:
         choice = (message.text or "").strip()
         chat_id = message.chat.id
+
+        if choice == MENU_AI:
+            send_assistant_intro(bot, chat_id, gemini_api_key=gemini_api_key)
+            return
 
         if choice == MENU_FAIRYTALE:
             clear_story_state(chat_id)
@@ -221,6 +233,7 @@ def register_bottom_menu_handlers(bot: TeleBot) -> None:
 
         if choice == MENU_CANCEL:
             clear_story_state(chat_id)
+            clear_assistant_history(chat_id)
             bot.reply_to(
                 message,
                 "✅ Joriy jarayon bekor qilindi. Yangi rasm yuborishingiz yoki menyudan tanlashingiz mumkin.",
@@ -228,12 +241,25 @@ def register_bottom_menu_handlers(bot: TeleBot) -> None:
             )
 
 
-def register_fallback_handlers(bot: TeleBot) -> None:
-    """Boshqa handlerlarga mos kelmagan matnli xabarlar uchun yo'riqnoma."""
+def register_fallback_handlers(
+    bot: TeleBot,
+    proxy_url: str | None = None,
+    gemini_api_key: str | None = None,
+) -> None:
+    """Boshqa handlerlarga mos kelmagan matnli xabarlar uchun AI asistent yoki yo'riqnoma."""
 
     @bot.message_handler(content_types=["text"])
     def handle_other_text(message: Message) -> None:
         text = (message.text or "").strip()
+        if gemini_api_key and text and not text.startswith("/"):
+            reply_with_assistant(
+                bot,
+                message,
+                gemini_api_key=gemini_api_key,
+                proxy_url=proxy_url,
+            )
+            return
+
         if len(text) >= 15 and not text.startswith("/"):
             session = get_session(message.chat.id)
             session.pending_quick_story_text = text

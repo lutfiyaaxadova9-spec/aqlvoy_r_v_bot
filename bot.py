@@ -1,5 +1,8 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+import signal
 import sys
 import threading
 from urllib.parse import urlparse
@@ -14,6 +17,10 @@ from handlers import register_all_handlers
 SESSION_TTL_SECONDS = 300
 CONNECT_TIMEOUT_SECONDS = 30
 READ_TIMEOUT_SECONDS = 180
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+DEFAULT_LOG_FILE = Path("logs/bot.log")
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_BACKUP_COUNT = 3
 
 
 class _HealthcheckHandler(BaseHTTPRequestHandler):
@@ -68,6 +75,7 @@ def configure_bot_commands(bot: TeleBot) -> None:
     """Register Telegram chat Menu commands shown next to the input box."""
     commands = [
         BotCommand("start", "Bosh menyu va pastki tugmalar"),
+        BotCommand("ai", "AI asistent bilan suhbat"),
         BotCommand("ertak", "Ovozli ertak va QR-kod yaratish"),
         BotCommand("story", "Hikoyadan video yaratish"),
         BotCommand("image", "Rasm ishlash qo'llanmasi"),
@@ -98,6 +106,52 @@ def create_bot(
     return bot
 
 
+def configure_logging(log_level: str, log_file: Path | str | None = DEFAULT_LOG_FILE) -> None:
+    """Configure console logging and optional rotating file logging."""
+    level = getattr(logging, log_level.upper(), logging.INFO)
+    logging.basicConfig(level=level, format=LOG_FORMAT)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(level)
+
+    if not log_file:
+        return
+
+    log_path = Path(log_file)
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        resolved = str(log_path.resolve())
+        already_attached = any(
+            isinstance(handler, RotatingFileHandler)
+            and getattr(handler, "baseFilename", None) == resolved
+            for handler in root_logger.handlers
+        )
+        if not already_attached:
+            file_handler = RotatingFileHandler(
+                log_path,
+                maxBytes=LOG_MAX_BYTES,
+                backupCount=LOG_BACKUP_COUNT,
+                encoding="utf-8",
+            )
+            file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+            root_logger.addHandler(file_handler)
+    except OSError as exc:
+        logging.warning("Log faylini ochib bo'lmadi (%s): %s", log_path, exc)
+
+
+def register_shutdown_signals(bot: TeleBot) -> None:
+    """Stop polling gracefully when SIGTERM is received in the main thread."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    if not hasattr(signal, "SIGTERM"):
+        return
+
+    def _handle_sigterm(signum, frame) -> None:
+        logging.info("To'xtatish signali (%s) olindi, bot yopilmoqda...", signum)
+        bot.stop_polling()
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
+
 def main() -> int:
     try:
         settings = load_settings()
@@ -105,10 +159,7 @@ def main() -> int:
         print(f"Sozlama xatosi: {exc}", file=sys.stderr)
         return 1
 
-    logging.basicConfig(
-        level=getattr(logging, settings.log_level, logging.INFO),
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    configure_logging(settings.log_level)
 
     if settings.proxy_url:
         logging.info("Proksi yoqildi: %s", mask_proxy_url(settings.proxy_url))
@@ -123,6 +174,7 @@ def main() -> int:
         proxy_url=settings.proxy_url,
         gemini_api_key=settings.gemini_api_key,
     )
+    register_shutdown_signals(bot)
     configure_bot_commands(bot)
     logging.info("Aqlvoy bot ishga tushirildi...")
     try:

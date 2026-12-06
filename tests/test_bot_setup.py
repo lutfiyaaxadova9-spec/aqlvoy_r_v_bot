@@ -1,10 +1,20 @@
+import logging
+from logging.handlers import RotatingFileHandler
+import signal
 import urllib.request
 
 import pytest
 import requests
 from telebot import apihelper
 
-from bot import create_bot, main, mask_proxy_url, start_healthcheck_server
+from bot import (
+    configure_logging,
+    create_bot,
+    main,
+    mask_proxy_url,
+    register_shutdown_signals,
+    start_healthcheck_server,
+)
 from config import load_settings
 
 
@@ -113,3 +123,48 @@ def test_start_healthcheck_server_responds_ok():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_configure_logging_attaches_rotating_handler_once(tmp_path):
+    log_file = tmp_path / "logs" / "bot.log"
+    root_logger = logging.getLogger()
+    before_count = len(root_logger.handlers)
+    try:
+        configure_logging("INFO", log_file=log_file)
+        configure_logging("INFO", log_file=log_file)
+
+        matching = [
+            h
+            for h in root_logger.handlers
+            if isinstance(h, RotatingFileHandler)
+            and getattr(h, "baseFilename", None) == str(log_file.resolve())
+        ]
+        assert len(matching) == 1
+        assert log_file.parent.exists()
+    finally:
+        for handler in list(root_logger.handlers):
+            if (
+                isinstance(handler, RotatingFileHandler)
+                and getattr(handler, "baseFilename", None) == str(log_file.resolve())
+            ):
+                root_logger.removeHandler(handler)
+                handler.close()
+        assert len(root_logger.handlers) == before_count
+
+
+def test_register_shutdown_signals_stops_bot_on_sigterm(monkeypatch):
+    bot = create_bot("123456:TEST_TOKEN")
+    stopped = []
+    monkeypatch.setattr(bot, "stop_polling", lambda: stopped.append(True))
+
+    registered = {}
+
+    def fake_signal(sig, handler):
+        registered[sig] = handler
+
+    monkeypatch.setattr(signal, "signal", fake_signal)
+    register_shutdown_signals(bot)
+
+    assert signal.SIGTERM in registered
+    registered[signal.SIGTERM](signal.SIGTERM, None)
+    assert stopped == [True]

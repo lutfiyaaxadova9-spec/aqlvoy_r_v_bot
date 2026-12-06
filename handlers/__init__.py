@@ -1,5 +1,6 @@
 from telebot import TeleBot
 
+from handlers.assistant import register_assistant_handlers
 from handlers.fairytale import register_fairytale_handlers
 from handlers.image_tools import register_image_handlers
 from handlers.instagram import register_instagram_handlers
@@ -25,7 +26,7 @@ def register_all_handlers(
         cookies_file=instagram_cookies_file,
         proxy_url=proxy_url,
     )
-    register_bottom_menu_handlers(bot)
+    register_bottom_menu_handlers(bot, gemini_api_key=gemini_api_key)
     register_image_handlers(bot)
     register_fairytale_handlers(
         bot,
@@ -37,5 +38,14 @@ def register_all_handlers(
         proxy_url=proxy_url,
         gemini_api_key=gemini_api_key,
     )
+    register_assistant_handlers(
+        bot,
+        proxy_url=proxy_url,
+        gemini_api_key=gemini_api_key,
+    )
     register_video_note_handlers(bot)
-    register_fallback_handlers(bot)
+    register_fallback_handlers(
+        bot,
+        proxy_url=proxy_url,
+        gemini_api_key=gemini_api_key,
+    )

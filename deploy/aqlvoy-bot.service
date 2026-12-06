@@ -2,6 +2,7 @@
 Description=Aqlvoy Telegram Bot
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -12,6 +13,9 @@ EnvironmentFile=/opt/aqlvoy-bot/.env
 ExecStart=/opt/aqlvoy-bot/.venv/bin/python -u /opt/aqlvoy-bot/bot.py
 Restart=always
 RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aqlvoy-bot
 
 [Install]
 WantedBy=multi-user.target

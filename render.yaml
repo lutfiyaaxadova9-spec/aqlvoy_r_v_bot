@@ -3,6 +3,8 @@ services:
     name: aqlvoy-r-v-bot
     runtime: docker
     plan: free
+    # Eslatma: Render free web rejimi 15 daqiqa HTTP so'rov bo'lmasa uxlaydi;
+    # 24/7 ishlashi uchun tashqi uptime monitor bilan "/" manzilini ping qiling yoki paid worker ishlating.
     healthCheckPath: /
     envVars:
       - key: BOT_TOKEN
@@ -12,4 +14,6 @@ services:
       - key: PROXY_URL
         sync: false
       - key: INSTAGRAM_COOKIES_FILE
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false

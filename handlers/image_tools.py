@@ -210,6 +210,7 @@ def _handle_incoming_image(bot: TeleBot, message: Message, file_id: str, file_si
 
 def register_image_handlers(bot: TeleBot) -> None:
     """Rasmni tahrirlash va rasmga matn yozish handlerlarini ro'yxatdan o'tkazadi."""
+    from handlers.start import BOTTOM_MENU_TEXTS
 
     @bot.message_handler(content_types=["photo"])
     def handle_photo_message(message: Message) -> None:
@@ -288,6 +289,7 @@ def register_image_handlers(bot: TeleBot) -> None:
         func=lambda m: bool(
             m.text
             and not m.text.lstrip().startswith("/")
+            and m.text.strip() not in BOTTOM_MENU_TEXTS
             and get_session(m.chat.id).mode == "awaiting_image_caption"
         ),
     )

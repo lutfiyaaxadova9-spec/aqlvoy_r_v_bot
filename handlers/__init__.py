@@ -1,5 +1,9 @@
+from pathlib import Path
+from typing import Iterable
+
 from telebot import TeleBot
 
+from handlers.access import register_access_handlers
 from handlers.assistant import register_assistant_handlers
 from handlers.fairytale import register_fairytale_handlers
 from handlers.image_tools import register_image_handlers
@@ -18,8 +22,17 @@ def register_all_handlers(
     instagram_cookies_file: str | None = None,
     proxy_url: str | None = None,
     gemini_api_key: str | None = None,
+    owner_ids: Iterable[int] = (),
+    approved_user_ids: Iterable[int] = (),
+    access_store_path: Path | str | None = None,
 ) -> None:
     """Register all bot handler modules in priority order."""
+    register_access_handlers(
+        bot,
+        owner_ids=owner_ids,
+        approved_user_ids=approved_user_ids,
+        access_store_path=access_store_path,
+    )
     register_start_handlers(bot)
     register_instagram_handlers(
         bot,

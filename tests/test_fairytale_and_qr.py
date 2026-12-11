@@ -265,3 +265,27 @@ def test_fairytale_handlers_and_qr_deeplink_flow(monkeypatch, tmp_path):
     )
     bot.send_audio.assert_called_once()
     assert bot.send_audio.call_args.args[1] == "SAVED_AUDIO_99"
+
+    # 5. Topilmagan ertak ID uchun tushunarli xabar va HTML escape tekshiruvi
+    bot.reply_to.reset_mock()
+    start_cmd(
+        SimpleNamespace(
+            chat=SimpleNamespace(id=404),
+            message_id=6,
+            text="/start ertak_nonexistent",
+            from_user=SimpleNamespace(first_name="Madina"),
+        )
+    )
+    assert "topilmadi" in bot.reply_to.call_args.args[1]
+
+    bot.reply_to.reset_mock()
+    start_cmd(
+        SimpleNamespace(
+            chat=SimpleNamespace(id=404),
+            message_id=7,
+            text="/start",
+            from_user=SimpleNamespace(first_name="Ali_1 <test>*"),
+        )
+    )
+    assert bot.reply_to.call_args.kwargs.get("parse_mode") == "HTML"
+    assert "Ali_1 &lt;test&gt;*" in bot.reply_to.call_args.args[1]

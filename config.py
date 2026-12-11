@@ -18,6 +18,38 @@ class Settings:
     proxy_url: str | None = None
     healthcheck_port: int | None = None
     gemini_api_key: str | None = None
+    owner_ids: tuple[int, ...] = ()
+    approved_user_ids: tuple[int, ...] = ()
+    access_store_path: str | None = None
+
+
+def parse_user_id_list(raw_ids: str | None, env_name: str = "OWNER_IDS") -> tuple[int, ...]:
+    """Parse a comma-separated list of positive Telegram numeric user IDs."""
+    if not raw_ids:
+        return ()
+    cleaned = raw_ids.strip()
+    if not cleaned:
+        return ()
+
+    parsed: list[int] = []
+    seen: set[int] = set()
+    for part in cleaned.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        try:
+            user_id = int(token)
+        except ValueError as exc:
+            raise ValueError(
+                f"{env_name} noto'g'ri formatda: '{token}'. "
+                "Vergul bilan ajratilgan raqamli Telegram ID kiriting."
+            ) from exc
+        if user_id <= 0:
+            raise ValueError(f"{env_name} ichidagi Telegram ID musbat son bo'lishi kerak.")
+        if user_id not in seen:
+            seen.add(user_id)
+            parsed.append(user_id)
+    return tuple(parsed)
 
 
 def parse_optional_port(raw_port: str | None) -> int | None:
@@ -70,6 +102,15 @@ def load_settings(env_path: str | None = None) -> Settings:
     proxy_url = validate_proxy_url(os.getenv("PROXY_URL"))
     healthcheck_port = parse_optional_port(os.getenv("PORT"))
     gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip() or None
+    raw_owner_ids = os.getenv("OWNER_IDS")
+    if not (raw_owner_ids and raw_owner_ids.strip()):
+        raw_owner_ids = os.getenv("OWNER_ID")
+    owner_ids = parse_user_id_list(raw_owner_ids, env_name="OWNER_IDS")
+    approved_user_ids = parse_user_id_list(
+        os.getenv("APPROVED_USER_IDS"),
+        env_name="APPROVED_USER_IDS",
+    )
+    access_store_path = os.getenv("ACCESS_STORE_PATH", "").strip() or None
     return Settings(
         bot_token=token,
         log_level=log_level,
@@ -77,4 +118,7 @@ def load_settings(env_path: str | None = None) -> Settings:
         proxy_url=proxy_url,
         healthcheck_port=healthcheck_port,
         gemini_api_key=gemini_api_key,
+        owner_ids=owner_ids,
+        approved_user_ids=approved_user_ids,
+        access_store_path=access_store_path,
     )

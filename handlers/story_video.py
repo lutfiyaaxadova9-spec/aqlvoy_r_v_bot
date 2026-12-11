@@ -179,6 +179,7 @@ def register_story_handlers(
     gemini_api_key: str | None = None,
 ) -> None:
     """Hikoyalar asosida video yaratish handlerlarini ro'yxatdan o'tkazadi."""
+    from handlers.start import BOTTOM_MENU_TEXTS
 
     @bot.message_handler(commands=["story"])
     def handle_story_command(message: Message) -> None:
@@ -199,6 +200,7 @@ def register_story_handlers(
         func=lambda m: bool(
             m.text
             and not m.text.lstrip().startswith("/")
+            and m.text.strip() not in BOTTOM_MENU_TEXTS
             and get_session(m.chat.id).mode == "story_text"
         ),
     )

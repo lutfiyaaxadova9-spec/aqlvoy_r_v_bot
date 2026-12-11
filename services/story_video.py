@@ -134,7 +134,10 @@ def _concat_clips(ffmpeg_exe: str, clip_paths: Sequence[Path], output_path: Path
         return
 
     list_file = clip_paths[0].parent / "concat_list.txt"
-    lines = [f"file '{p.resolve().as_posix()}'" for p in clip_paths]
+    lines = [
+        "file '" + p.resolve().as_posix().replace("'", "'\\''") + "'"
+        for p in clip_paths
+    ]
     list_file.write_text("\n".join(lines), encoding="utf-8")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

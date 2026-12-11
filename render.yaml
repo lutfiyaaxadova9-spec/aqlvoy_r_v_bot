@@ -17,3 +17,9 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: OWNER_IDS
+        sync: false
+      - key: APPROVED_USER_IDS
+        sync: false
+      - key: ACCESS_STORE_PATH
+        value: data/access_control.json

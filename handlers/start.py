@@ -1,3 +1,5 @@
+import html
+
 from telebot import TeleBot
 from telebot.types import (
     CallbackQuery,
@@ -115,20 +117,28 @@ def register_start_handlers(bot: TeleBot) -> None:
                         reply_markup=build_bottom_menu_keyboard(),
                     )
                 return
+            bot.reply_to(
+                message,
+                "⚠️ Bu QR-kod bo'yicha saqlangan ertak topilmadi.\n\n"
+                "Yangi ovozli ertak yaratish uchun /ertak buyrug'idan foydalaning.",
+                reply_markup=build_bottom_menu_keyboard(),
+            )
+            return
 
-        user_name = message.from_user.first_name if message.from_user else "do'st"
+        raw_name = message.from_user.first_name if message.from_user else "do'st"
+        user_name = html.escape(raw_name or "do'st")
         bot.reply_to(
             message,
             f"Assalomu alaykum, {user_name}! Men Aqlvoy botman.\n\n"
             "Imkoniyatlarim:\n"
-            "1. 🧚 **Ovozli ertak va QR-kod**: /ertak — ertak matnini yuboring, qahramonlarni aniqlab, "
+            "1. 🧚 <b>Ovozli ertak va QR-kod</b>: /ertak — ertak matnini yuboring, qahramonlarni aniqlab, "
             "har biriga alohida ovoz beraman va QR-kod yarataman.\n"
-            "2. 🖼 **Rasm ishlash**: Menga rasm yuboring — filtrlar, o'lchamlar (9:16, 1:1, 16:9), ramka va matn qo'shishingiz mumkin.\n"
-            "3. 🎬 **Hikoyadan video**: /story — hikoyani sahnalarga bo'lib, ovozli va subtitrli MP4 video yarataman.\n"
-            "4. 🔵 **Qo'shimcha**: Dumaloq video (`video_note`) va Instagram video yuklash.\n\n"
+            "2. 🖼 <b>Rasm ishlash</b>: Menga rasm yuboring — filtrlar, o'lchamlar (9:16, 1:1, 16:9), ramka va matn qo'shishingiz mumkin.\n"
+            "3. 🎬 <b>Hikoyadan video</b>: /story — hikoyani sahnalarga bo'lib, ovozli va subtitrli MP4 video yarataman.\n"
+            "4. 🔵 <b>Qo'shimcha</b>: Dumaloq video (<code>video_note</code>) va Instagram video yuklash.\n\n"
             "Pastdagi funksiyalar menyusidan kerakli bo'limni tanlang!",
             reply_markup=build_bottom_menu_keyboard(),
-            parse_mode="Markdown",
+            parse_mode="HTML",
         )
 
     @bot.message_handler(commands=["help"])

@@ -5,11 +5,12 @@ from pathlib import Path
 import signal
 import sys
 import threading
+from typing import Iterable
 from urllib.parse import urlparse
 
 import requests
 from telebot import TeleBot, apihelper
-from telebot.types import BotCommand
+from telebot.types import BotCommand, BotCommandScopeChat
 
 from config import load_settings
 from handlers import register_all_handlers
@@ -71,7 +72,7 @@ def configure_telegram_network(proxy_url: str | None = None) -> None:
         apihelper.proxy = None
 
 
-def configure_bot_commands(bot: TeleBot) -> None:
+def configure_bot_commands(bot: TeleBot, owner_ids: Iterable[int] = ()) -> None:
     """Register Telegram chat Menu commands shown next to the input box."""
     commands = [
         BotCommand("start", "Bosh menyu va pastki tugmalar"),
@@ -87,21 +88,38 @@ def configure_bot_commands(bot: TeleBot) -> None:
     except Exception as exc:
         logging.warning("Telegram Menu buyruqlarini sozlab bo'lmadi: %s", exc)
 
+    owner_commands = commands + [
+        BotCommand("admin", "Ruxsatlar va taklifnomalar paneli"),
+        BotCommand("invite", "Tasdiqlashli taklif havolasi yaratish"),
+        BotCommand("invite_instant", "Darhol ruxsatli taklif yaratish"),
+    ]
+    for owner_id in owner_ids:
+        try:
+            bot.set_my_commands(owner_commands, scope=BotCommandScopeChat(owner_id))
+        except Exception as exc:
+            logging.warning("Admin (%s) menyu buyruqlarini sozlab bo'lmadi: %s", owner_id, exc)
+
 
 def create_bot(
     token: str,
     instagram_cookies_file: str | None = None,
     proxy_url: str | None = None,
     gemini_api_key: str | None = None,
+    owner_ids: Iterable[int] = (),
+    approved_user_ids: Iterable[int] = (),
+    access_store_path: Path | str | None = None,
 ) -> TeleBot:
     """Create and configure a TeleBot instance with all handlers registered."""
     configure_telegram_network(proxy_url=proxy_url)
-    bot = TeleBot(token)
+    bot = TeleBot(token, use_class_middlewares=True)
     register_all_handlers(
         bot,
         instagram_cookies_file=instagram_cookies_file,
         proxy_url=proxy_url,
         gemini_api_key=gemini_api_key,
+        owner_ids=owner_ids,
+        approved_user_ids=approved_user_ids,
+        access_store_path=access_store_path,
     )
     return bot
 
@@ -159,10 +177,15 @@ def main() -> int:
         print(f"Sozlama xatosi: {exc}", file=sys.stderr)
         return 1
 
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_file=DEFAULT_LOG_FILE)
 
     if settings.proxy_url:
         logging.info("Proksi yoqildi: %s", mask_proxy_url(settings.proxy_url))
+
+    if not settings.owner_ids:
+        logging.warning(
+            "OWNER_IDS sozlanmagan! Yangi foydalanuvchilar tasdiqlanmaydi va admin buyruqlari ishlamaydi."
+        )
 
     health_server: ThreadingHTTPServer | None = None
     if settings.healthcheck_port is not None:
@@ -173,15 +196,31 @@ def main() -> int:
         instagram_cookies_file=settings.instagram_cookies_file,
         proxy_url=settings.proxy_url,
         gemini_api_key=settings.gemini_api_key,
+        owner_ids=settings.owner_ids,
+        approved_user_ids=settings.approved_user_ids,
+        access_store_path=settings.access_store_path,
     )
     register_shutdown_signals(bot)
-    configure_bot_commands(bot)
+    configure_bot_commands(bot, owner_ids=settings.owner_ids)
     logging.info("Aqlvoy bot ishga tushirildi...")
     try:
         bot.infinity_polling(skip_pending=True)
     except KeyboardInterrupt:
         logging.info("Aqlvoy bot to'xtatildi.")
         return 0
+    except apihelper.ApiTelegramException as exc:
+        if exc.error_code == 409:
+            logging.error(
+                "Telegram API 409 Conflict: xuddi shu BOT_TOKEN bilan bot boshqa joyda allaqachon ishlab turibdi. "
+                "Avval boshqa nusxani to'xtating."
+            )
+        elif exc.error_code == 401:
+            logging.error(
+                "Telegram API 401 Unauthorized: BOT_TOKEN noto'g'ri yoki bekor qilingan."
+            )
+        else:
+            logging.error("Telegram API xatosi (%s): %s", exc.error_code, exc.description)
+        return 1
     except requests.exceptions.RequestException as exc:
         hint = (
             "Proksi manzilini va ishlayotganini tekshiring."

@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import secrets
 import threading
@@ -39,7 +40,9 @@ def save_fairytale(
         store_path.parent.mkdir(parents=True, exist_ok=True)
         data = _load_all(store_path)
         data[tale_id] = record
-        store_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_path = store_path.with_name(f"{store_path.name}.{secrets.token_hex(4)}.tmp")
+        tmp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp_path, store_path)
     return tale_id
 
 

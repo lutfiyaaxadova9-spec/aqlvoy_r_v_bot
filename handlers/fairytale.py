@@ -236,6 +236,7 @@ def register_fairytale_handlers(
     gemini_api_key: str | None = None,
 ) -> None:
     """Ertak qahramonlarini aniqlash, ovozli ertak va QR-kod handlerlarini ro'yxatdan o'tkazadi."""
+    from handlers.start import BOTTOM_MENU_TEXTS
 
     @bot.message_handler(commands=["ertak"])
     def handle_ertak_command(message: Message) -> None:
@@ -260,6 +261,7 @@ def register_fairytale_handlers(
         func=lambda m: bool(
             m.text
             and not m.text.lstrip().startswith("/")
+            and m.text.strip() not in BOTTOM_MENU_TEXTS
             and get_session(m.chat.id).mode == "fairytale_text"
         ),
     )

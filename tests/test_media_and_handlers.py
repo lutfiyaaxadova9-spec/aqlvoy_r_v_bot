@@ -289,3 +289,33 @@ def test_instagram_handler_downloads_and_sends_video(monkeypatch):
     assert kwargs["reply_markup"] is not None
     bot.delete_message.assert_called_once_with(202, 77)
     monkeypatch.undo()
+
+
+def test_instagram_filter_respects_active_text_modes():
+    from handlers.session import get_session, reset_all_sessions
+
+    reset_all_sessions()
+    try:
+        bot = create_bot("123456:TEST_TOKEN")
+        ig_filter = next(
+            h["filters"]["func"]
+            for h in bot.message_handlers
+            if h.get("filters", {}).get("func") is not None
+            and "text" in (h.get("filters", {}).get("content_types") or [])
+        )
+        msg = SimpleNamespace(
+            chat=SimpleNamespace(id=808),
+            text="https://www.instagram.com/reel/XYZ123/",
+        )
+        assert ig_filter(msg) is True
+
+        get_session(808).mode = "assistant"
+        assert ig_filter(msg) is False
+
+        get_session(808).mode = "awaiting_image_caption"
+        assert ig_filter(msg) is False
+
+        get_session(808).mode = None
+        assert ig_filter(msg) is True
+    finally:
+        reset_all_sessions()

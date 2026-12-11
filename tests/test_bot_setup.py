@@ -1,6 +1,7 @@
 import logging
 from logging.handlers import RotatingFileHandler
 import signal
+from types import SimpleNamespace
 import urllib.request
 
 import pytest
@@ -97,6 +98,23 @@ def test_main_handles_connection_error_gracefully(monkeypatch, caplog):
     assert exit_code == 1
     assert "api.telegram.org" in caplog.text
     assert "PROXY_URL" in caplog.text
+
+
+def test_main_handles_polling_conflict_gracefully(monkeypatch, caplog):
+    monkeypatch.setenv("BOT_TOKEN", "123456:TEST_TOKEN")
+
+    def conflict_polling(self, *args, **kwargs):
+        raise apihelper.ApiTelegramException(
+            "getUpdates",
+            SimpleNamespace(status_code=409, text='{"description":"Conflict"}'),
+            {"error_code": 409, "description": "Conflict"},
+        )
+
+    monkeypatch.setattr("telebot.TeleBot.infinity_polling", conflict_polling)
+
+    exit_code = main()
+    assert exit_code == 1
+    assert "409 Conflict" in caplog.text
 
 
 def test_load_settings_valid_and_invalid_port(monkeypatch):

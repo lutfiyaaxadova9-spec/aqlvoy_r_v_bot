@@ -6,6 +6,7 @@ from telebot import TeleBot
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from handlers.helpers import safe_delete_message, safe_edit_message
+from handlers.session import get_session
 from services.media import MediaError, download_instagram_video, extract_instagram_url
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,9 @@ def _build_video_note_keyboard() -> InlineKeyboardMarkup:
     return markup
 
 
+TEXT_INPUT_MODES = {"assistant", "awaiting_image_caption", "fairytale_text", "story_text"}
+
+
 def register_instagram_handlers(
     bot: TeleBot,
     cookies_file: str | None = None,
@@ -34,6 +38,7 @@ def register_instagram_handlers(
         func=lambda m: bool(
             m.text
             and not m.text.lstrip().startswith("/")
+            and get_session(m.chat.id).mode not in TEXT_INPUT_MODES
             and extract_instagram_url(m.text)
         ),
     )

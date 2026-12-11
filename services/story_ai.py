@@ -153,7 +153,7 @@ def generate_scene_image_with_gemini(
     )
     payload = {
         "contents": [{"parts": [{"text": f"Cinematic digital illustration, no text: {image_prompt}"}]}],
-        "generationConfig": {"responseModalities": ["IMAGE"]},
+        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
     }
 
     try:

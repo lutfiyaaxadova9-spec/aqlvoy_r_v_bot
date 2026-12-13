@@ -30,8 +30,9 @@ LTX_DIMENSIONS: dict[str, tuple[int, int]] = {
 }
 
 DEFAULT_NEGATIVE_PROMPT = (
-    "static image, frozen frame, text, subtitles, captions, watermark, logo, "
-    "blurry, distorted face, extra limbs, deformed hands, low quality, jittery"
+    "two heads, duplicate head, merged bodies, Siamese, extra limbs, deformed anatomy, "
+    "black screen, static image, frozen frame, text, subtitles, captions, watermark, logo, "
+    "blurry, distorted face, deformed hands, low quality, jittery"
 )
 
 
@@ -117,9 +118,11 @@ def _generate_image_with_pollinations(
     """Zaxira bepul va limitsiz FLUX rasm generatori (Pollinations AI)."""
     seed = random.randint(1, 999_999)
     encoded_prompt = quote(image_prompt.strip())
+    encoded_negative = quote(DEFAULT_NEGATIVE_PROMPT)
     url = (
         f"https://image.pollinations.ai/prompt/{encoded_prompt}"
         f"?width={width}&height={height}&seed={seed}&model=flux&nologo=true"
+        f"&negative={encoded_negative}"
     )
     client_kwargs: dict[str, Any] = {"timeout": 90.0, "follow_redirects": True}
     if proxy_url and proxy_url.lower().startswith(("http://", "https://", "socks")):

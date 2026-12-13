@@ -56,12 +56,13 @@ def _render_scene_clip(
     scene_index: int,
     audio_path: Path | None = None,
     fps: int = DEFAULT_FPS,
+    is_last: bool = False,
 ) -> None:
-    """Bitta slayd + audiodan silliq zoom effektli MP4 sahna klipini yaratadi."""
+    """Bitta slayd + audiodan silliq zoom effektli, qora ekransiz MP4 sahna klipini yaratadi."""
     w, h = size
+    outro_hold = 0.8 if is_last else 0.0
+    final_duration = duration + outro_hold
     total_frames = max(fps, int(round(duration * fps)))
-    fade_d = min(0.35, duration / 4.0)
-    fade_out_start = max(0.0, duration - fade_d)
 
     # Juft sahnalarda sekin yaqinlashish, toq sahnalarda biroz kattaroq kadrdan sekinlashish
     if scene_index % 2 == 0:
@@ -69,25 +70,29 @@ def _render_scene_clip(
     else:
         zoom_expr = "if(lte(on,1),1.08,max(1.0,zoom-0.0007))"
 
+    tpad_part = (
+        f"tpad=stop_mode=clone:stop_duration={outro_hold:.2f},"
+        if outro_hold > 0
+        else ""
+    )
     vf = (
         f"scale={w * 2}:{h * 2}:flags=lanczos,"
         f"zoompan=z='{zoom_expr}':d={total_frames}:"
         f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps={fps},"
-        f"fade=t=in:st=0:d={fade_d:.2f},"
-        f"fade=t=out:st={fade_out_start:.2f}:d={fade_d:.2f},"
-        f"format=yuv420p"
+        f"{tpad_part}"
+        "setpts=PTS-STARTPTS,format=yuv420p"
     )
 
     cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(slide_path)]
     if audio_path is not None and audio_path.exists() and audio_path.stat().st_size > 0:
-        cmd.extend(["-i", str(audio_path), "-af", "apad=pad_dur=0.6"])
+        cmd.extend(["-i", str(audio_path), "-af", "apad=pad_dur=1.5,asetpts=PTS-STARTPTS"])
     else:
         cmd.extend(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"])
 
     cmd.extend(
         [
             "-t",
-            f"{duration:.2f}",
+            f"{final_duration:.2f}",
             "-vf",
             vf,
             "-c:v",
@@ -152,6 +157,8 @@ def _concat_clips(ffmpeg_exe: str, clip_paths: Sequence[Path], output_path: Path
         str(list_file),
         "-c",
         "copy",
+        "-avoid_negative_ts",
+        "make_zero",
         "-movflags",
         "+faststart",
         str(output_path),
@@ -251,6 +258,7 @@ def create_story_video(
                 scene_duration = estimate_silent_duration(scene.text)
                 active_audio = None
 
+            is_last = idx == total_scenes - 1
             clip_path = tmp_path / f"clip_{idx:03d}.mp4"
             _render_scene_clip(
                 ffmpeg_exe=ffmpeg_exe,
@@ -260,9 +268,10 @@ def create_story_video(
                 size=target_size,
                 scene_index=idx,
                 audio_path=active_audio,
+                is_last=is_last,
             )
             clip_paths.append(clip_path)
-            total_duration += scene_duration
+            total_duration += scene_duration + (0.8 if is_last else 0.0)
 
         if progress_callback:
             progress_callback("🎞 Sahnalarni bitta videoga birlashtirmoqda...")

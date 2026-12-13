@@ -21,14 +21,21 @@ GEMINI_CARTOON_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_CARTOON_MAX_SCENES = 5
 ALLOWED_MOODS = ("calm", "magic", "adventure", "happy", "dramatic")
 
+ANATOMY_SAFETY_CLAUSE = (
+    "single head per character, separated bodies, no duplicate heads, "
+    "no merged limbs, clean 3D animation render"
+)
+
 STYLE_IMAGE_SUFFIX = (
     "3D Pixar and Disney style animated cartoon film still, expressive charming characters, "
+    f"{ANATOMY_SAFETY_CLAUSE}, "
     "cinematic storybook lighting, rich textures, vibrant colors, no text, no subtitles, "
     "no speech bubbles, no watermark"
 )
 STYLE_MOTION_SUFFIX = (
     "smooth 3D animated cartoon movie motion, characters walking, running, gesturing and "
-    "speaking expressively with natural body movement, lively facial animation, no text, no subtitles"
+    "speaking expressively with natural body movement, lively facial animation, "
+    f"{ANATOMY_SAFETY_CLAUSE}, no text, no subtitles"
 )
 
 LOCAL_CHARACTER_VISUALS: dict[str, str] = {
@@ -102,10 +109,11 @@ def _build_full_image_prompt(
 ) -> str:
     base = re.sub(r"\s+", " ", (scene_prompt or "").strip())
     lower_base = base.lower()
-    any_char_mentioned = any(
-        char_name != NARRATOR_SPEAKER and char_name.lower() in lower_base
+    mentioned_chars = [
+        char_name
         for char_name in character_sheets
-    )
+        if char_name != NARRATOR_SPEAKER and char_name.lower() in lower_base
+    ]
     missing_sheets: list[str] = []
     for char_name, desc in character_sheets.items():
         if char_name == NARRATOR_SPEAKER or not desc:
@@ -113,14 +121,26 @@ def _build_full_image_prompt(
         desc_head = desc.split(",")[0].strip().lower()
         if desc_head and desc_head in lower_base:
             continue
-        if char_name.lower() in lower_base or not any_char_mentioned:
+        if char_name.lower() in lower_base or not mentioned_chars:
             missing_sheets.append(f"{char_name} ({desc})")
 
+    if not mentioned_chars:
+        missing_sheets = missing_sheets[:2]
+
+    char_count = len(mentioned_chars) if mentioned_chars else len(missing_sheets)
     parts = [base] if base else ["Enchanted fairy tale forest clearing in sunlight"]
+    if char_count == 1:
+        parts.append("only 1 single character alone in frame")
+    elif char_count > 1:
+        parts.append(
+            f"exactly {char_count} distinct separated characters standing apart with clear space between them"
+        )
     if missing_sheets:
         parts.append("Characters appearance: " + "; ".join(missing_sheets[:3]))
     if "no text" not in lower_base:
         parts.append(STYLE_IMAGE_SUFFIX)
+    elif "single head per character" not in lower_base:
+        parts.append(ANATOMY_SAFETY_CLAUSE)
     return ", ".join(parts)
 
 
@@ -128,8 +148,11 @@ def _build_full_motion_prompt(motion_prompt: str) -> str:
     base = re.sub(r"\s+", " ", (motion_prompt or "").strip())
     if not base:
         base = "Characters move naturally, walking and talking expressively with lively gestures"
-    if "no text" not in base.lower():
+    lower_base = base.lower()
+    if "no text" not in lower_base:
         return f"{base}, {STYLE_MOTION_SUFFIX}"
+    if "single head per character" not in lower_base:
+        return f"{base}, {ANATOMY_SAFETY_CLAUSE}"
     return base
 
 
@@ -236,7 +259,8 @@ def _generate_script_with_gemini(
         "3. Qahramonlar har bir sahnada bir xil ko'rinishda bo'lishi uchun 'character_sheets' bo'limida har bir qahramonning aniq inglizcha 3D tashqi ko'rinishini yozing.\n"
         "4. 'motion_prompt' da qahramonlarning aniq harakatini yozing (masalan: walking along the path, running fast, talking with hand gestures, jumping joyfully, turning head).\n"
         f"5. Mavjud ovoz profillari: {', '.join(CHARACTER_VOICE_PROFILES.keys())}.\n"
-        f"6. Musiqa kayfiyati ('mood'): {', '.join(ALLOWED_MOODS)}.\n\n"
+        f"6. Musiqa kayfiyati ('mood'): {', '.join(ALLOWED_MOODS)}.\n"
+        "7. Anatomiya va kadr tozaligi: har bir sahnada iloji boricha 1 ta asosiy qahramon (only 1 single character) yoki aniq ajratilgan 2 ta personaj (masalan, 'exactly 2 separated characters standing apart') bo'lsin; image_prompt va motion_prompt da 'single head per character, separated bodies, no duplicate heads, no merged limbs, clean 3D animation render' shartlari bo'lsin.\n\n"
         "Faqat JSON obyekt qaytaring:\n"
         "{\n"
         '  "title": "Ertak nomi (o\'zbek tilida)",\n'

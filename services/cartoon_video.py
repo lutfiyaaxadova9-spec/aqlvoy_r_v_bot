@@ -33,6 +33,9 @@ from services.voice_clone import (
 logger = logging.getLogger(__name__)
 
 MIN_CARTOON_SCENE_DURATION = 3.5
+INTRO_HOLD_SECONDS = 0.45
+OUTRO_HOLD_SECONDS = 1.0
+DARK_FRAME_LUMA_THRESHOLD = 18.0
 
 
 @dataclass(frozen=True)
@@ -140,6 +143,36 @@ def _synthesize_scene_audio(
     return merged_audio, audio_dur, used_elevenlabs, used_cloned
 
 
+def _is_frame_dark(ffmpeg_exe: str, video_path: Path, at_end: bool = False) -> bool:
+    """Video boshi yoki oxiridagi kadr qora/juda qorong'i ekanligini tekshiradi."""
+    if not video_path.exists() or video_path.stat().st_size == 0:
+        return False
+    cmd = [ffmpeg_exe]
+    if at_end:
+        cmd.extend(["-sseof", "-0.15"])
+    cmd.extend(
+        [
+            "-i",
+            str(video_path),
+            "-vframes",
+            "1",
+            "-vf",
+            "scale=16:16,format=rgb24",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ]
+    )
+    res = subprocess.run(cmd, capture_output=True, check=False)
+    sample = res.stdout or b""
+    if len(sample) < 16 * 16 * 3:
+        return False
+    avg_luma = sum(sample) / len(sample)
+    return avg_luma < DARK_FRAME_LUMA_THRESHOLD
+
+
 def _sync_animated_clip(
     ffmpeg_exe: str,
     raw_video: Path,
@@ -148,48 +181,118 @@ def _sync_animated_clip(
     size: tuple[int, int],
     audio_path: Path | None = None,
     fps: int = DEFAULT_FPS,
+    scene_image: Path | None = None,
+    is_first: bool = False,
+    is_last: bool = False,
 ) -> None:
-    """AI yaratgan harakatli klipni subtitrsiz, aniq o'lcham va ovoz bilan moslaydi."""
+    """AI yaratgan harakatli klipni qora ekransiz, aniq o'lcham va ovoz bilan moslaydi."""
     w, h = size
     raw_dur = _probe_media_duration(ffmpeg_exe, raw_video) or target_duration
-    fade_d = min(0.28, target_duration / 5.0)
-    fade_out_start = max(0.0, target_duration - fade_d)
+    has_scene_img = (
+        scene_image is not None and scene_image.exists() and scene_image.stat().st_size > 0
+    )
+
+    intro_hold = (
+        min(INTRO_HOLD_SECONDS, max(0.0, target_duration - 1.5))
+        if (is_first and has_scene_img)
+        else 0.0
+    )
+    outro_hold = (
+        min(OUTRO_HOLD_SECONDS, max(0.0, target_duration - intro_hold - 1.5))
+        if is_last
+        else 0.0
+    )
+    motion_dur = max(1.0, target_duration - intro_hold - outro_hold)
+
+    skip_dark_start = (
+        is_first
+        and raw_dur > 1.2
+        and _is_frame_dark(ffmpeg_exe, raw_video, at_end=False)
+    )
+    outro_use_image = (
+        outro_hold > 0
+        and has_scene_img
+        and _is_frame_dark(ffmpeg_exe, raw_video, at_end=True)
+    )
 
     base_scale = (
         f"scale={w}:{h}:force_original_aspect_ratio=increase,"
         f"crop={w}:{h},setsar=1,fps={fps}"
     )
-    tail_fx = (
-        f"trim=duration={target_duration:.2f},setpts=PTS-STARTPTS,"
-        f"fade=t=in:st=0:d={fade_d:.2f},"
-        f"fade=t=out:st={fade_out_start:.2f}:d={fade_d:.2f},"
-        f"format=yuv420p"
-    )
+    lead_trim = "trim=start=0.25,setpts=PTS-STARTPTS," if skip_dark_start else "setpts=PTS-STARTPTS,"
+    effective_raw_dur = max(0.5, raw_dur - (0.25 if skip_dark_start else 0.0))
 
-    if raw_dur + 0.15 < target_duration:
-        loops_needed = max(1, int(target_duration / max(0.8, raw_dur * 2.0)) + 1)
+    filter_parts: list[str] = []
+    if effective_raw_dur + 0.15 < motion_dur:
+        loops_needed = max(1, int(motion_dur / max(0.8, effective_raw_dur * 2.0)) + 1)
         loop_part = f"loop=loop={loops_needed}:size=32767:start=0," if loops_needed > 1 else ""
-        vf = (
-            f"[0:v]{base_scale},split[fwd][rev_src];"
+        filter_parts.append(
+            f"[0:v]{lead_trim}{base_scale},split[fwd][rev_src];"
             f"[rev_src]reverse[rev];"
-            f"[fwd][rev]concat=n=2:v=1:a=0,{loop_part}{tail_fx}[outv]"
+            f"[fwd][rev]concat=n=2:v=1:a=0,{loop_part}"
+            f"trim=duration={motion_dur:.2f},setpts=PTS-STARTPTS[v_motion]"
         )
-        filter_arg = ["-filter_complex", vf, "-map", "[outv]"]
     else:
-        vf = f"{base_scale},{tail_fx}"
-        filter_arg = ["-vf", vf, "-map", "0:v:0"]
+        filter_parts.append(
+            f"[0:v]{lead_trim}{base_scale},"
+            f"trim=duration={motion_dur:.2f},setpts=PTS-STARTPTS[v_motion]"
+        )
 
     cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(raw_video)]
-    if audio_path is not None and audio_path.exists() and audio_path.stat().st_size > 0:
-        cmd.extend(["-i", str(audio_path), "-af", "apad=pad_dur=0.6"])
+    has_audio_file = audio_path is not None and audio_path.exists() and audio_path.stat().st_size > 0
+    if has_audio_file:
+        cmd.extend(["-i", str(audio_path)])
     else:
         cmd.extend(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"])
 
-    cmd.extend(filter_arg)
+    next_input_idx = 2
+    concat_inputs: list[str] = []
+
+    if intro_hold > 0 and scene_image is not None:
+        cmd.extend(["-loop", "1", "-t", f"{intro_hold:.2f}", "-i", str(scene_image)])
+        filter_parts.append(
+            f"[{next_input_idx}:v]{base_scale},"
+            f"trim=duration={intro_hold:.2f},setpts=PTS-STARTPTS[v_intro]"
+        )
+        concat_inputs.append("[v_intro]")
+        next_input_idx += 1
+
+    if outro_hold > 0 and not outro_use_image:
+        filter_parts.append(
+            f"[v_motion]tpad=stop_mode=clone:stop_duration={outro_hold:.2f},"
+            f"trim=duration={motion_dur + outro_hold:.2f},setpts=PTS-STARTPTS[v_motion_hold]"
+        )
+        concat_inputs.append("[v_motion_hold]")
+    else:
+        concat_inputs.append("[v_motion]")
+
+    if outro_use_image and scene_image is not None:
+        cmd.extend(["-loop", "1", "-t", f"{outro_hold:.2f}", "-i", str(scene_image)])
+        filter_parts.append(
+            f"[{next_input_idx}:v]{base_scale},"
+            f"trim=duration={outro_hold:.2f},setpts=PTS-STARTPTS[v_outro]"
+        )
+        concat_inputs.append("[v_outro]")
+        next_input_idx += 1
+
+    if len(concat_inputs) > 1:
+        joined = "".join(concat_inputs)
+        filter_parts.append(
+            f"{joined}concat=n={len(concat_inputs)}:v=1:a=0,"
+            "setpts=PTS-STARTPTS,format=yuv420p[outv]"
+        )
+    else:
+        src_label = concat_inputs[0]
+        filter_parts.append(f"{src_label}setpts=PTS-STARTPTS,format=yuv420p[outv]")
+
+    if has_audio_file:
+        filter_parts.append("[1:a]apad=pad_dur=2.0,asetpts=PTS-STARTPTS[outa]")
+    else:
+        filter_parts.append("[1:a]asetpts=PTS-STARTPTS[outa]")
+
+    cmd.extend(["-filter_complex", ";".join(filter_parts), "-map", "[outv]", "-map", "[outa]"])
     cmd.extend(
         [
-            "-map",
-            "1:a:0",
             "-t",
             f"{target_duration:.2f}",
             "-c:v",
@@ -296,7 +399,13 @@ def create_cartoon_video(
             if clone_used:
                 used_cloned_voice = True
 
+            is_first = idx == 0
+            is_last = idx == total_scenes - 1
             scene_duration = max(MIN_CARTOON_SCENE_DURATION, audio_dur + 0.55)
+            if is_first:
+                scene_duration += INTRO_HOLD_SECONDS
+            if is_last:
+                scene_duration += OUTRO_HOLD_SECONDS
 
             if progress_callback:
                 progress_callback(
@@ -335,6 +444,9 @@ def create_cartoon_video(
                 target_duration=scene_duration,
                 size=target_size,
                 audio_path=scene_audio,
+                scene_image=scene_img,
+                is_first=is_first,
+                is_last=is_last,
             )
             clip_paths.append(synced_clip)
             total_duration += scene_duration

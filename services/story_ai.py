@@ -152,7 +152,19 @@ def generate_scene_image_with_gemini(
         f"gemini-2.5-flash-image:generateContent?key={api_key}"
     )
     payload = {
-        "contents": [{"parts": [{"text": f"Cinematic digital illustration, no text: {image_prompt}"}]}],
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "text": (
+                            "Cinematic digital illustration, single head per character, "
+                            "separated bodies, no duplicate heads, no merged limbs, "
+                            f"clean 3D animation render, no text: {image_prompt}"
+                        )
+                    }
+                ]
+            }
+        ],
         "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
     }
 

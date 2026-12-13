@@ -17,7 +17,11 @@ from services.cartoon_ai import (
 )
 from services.cartoon_video import create_cartoon_video
 from services.fairytale import NARRATOR_SPEAKER
-from services.hf_media import animate_scene_to_video, generate_cartoon_scene_image
+from services.hf_media import (
+    DEFAULT_NEGATIVE_PROMPT,
+    animate_scene_to_video,
+    generate_cartoon_scene_image,
+)
 from services.media import MediaError, get_ffmpeg_executable
 from services.music import ensure_mood_music
 from services.tts import synthesize_voice_line
@@ -58,8 +62,17 @@ def test_build_cartoon_script_local_fallback():
     assert "Tulki" in script.character_voices
     assert script.character_voices["Zumrad"] != script.character_voices["Tulki"]
     for scene in script.scenes:
-        assert "no text" in scene.image_prompt.lower()
-        assert "3d" in scene.image_prompt.lower()
+        img_low = scene.image_prompt.lower()
+        mot_low = scene.motion_prompt.lower()
+        assert "no text" in img_low
+        assert "3d" in img_low
+        assert "single head per character" in img_low
+        assert "separated bodies" in img_low
+        assert "no duplicate heads" in img_low
+        assert "no merged limbs" in img_low
+        assert "clean 3d animation render" in img_low
+        assert "single head per character" in mot_low
+        assert "separated bodies" in mot_low
         assert scene.motion_prompt
 
 
@@ -90,8 +103,23 @@ def test_build_cartoon_script_with_gemini_mock(monkeypatch):
     assert script.mood == "adventure"
     assert script.character_voices["Quyon"] == "playful"
     assert "no text" in script.scenes[0].image_prompt.lower()
+    assert "only 1 single character" in script.scenes[0].image_prompt.lower()
+    assert "single head per character" in script.scenes[0].image_prompt.lower()
+    assert "single head per character" in script.scenes[0].motion_prompt.lower()
     assert "cute white 3d pixar rabbit" in script.scenes[0].image_prompt.lower()
     assert len(script.scenes[0].lines) == 2
+
+    neg_low = DEFAULT_NEGATIVE_PROMPT.lower()
+    for required_neg in (
+        "two heads",
+        "duplicate head",
+        "merged bodies",
+        "siamese",
+        "extra limbs",
+        "deformed anatomy",
+        "black screen",
+    ):
+        assert required_neg in neg_low
 
 
 def test_hf_image_and_video_generation_mock_and_quota_error(monkeypatch, tmp_path):
@@ -290,6 +318,145 @@ def test_create_cartoon_video_real_ffmpeg_pipeline(monkeypatch, tmp_path):
     assert result.used_tts is True
     assert result.used_music is True
     assert result.used_ai is True
+
+    # Boshlanish (t=0) va tugash (oxirgi) kadrlar qora emas, rasm/sahna ustida ekanini tekshiramiz
+    for extra_args in ([], ["-sseof", "-0.12"]):
+        probe_frame = subprocess.run(
+            [
+                ffmpeg_exe,
+                *extra_args,
+                "-i",
+                str(out_mp4),
+                "-vframes",
+                "1",
+                "-vf",
+                "scale=16:16,format=rgb24",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        avg_luma = sum(probe_frame.stdout) / len(probe_frame.stdout)
+        assert avg_luma > 30.0
+
+
+def test_cartoon_video_replaces_black_start_and_end_frames_with_scene_image(monkeypatch, tmp_path):
+    """Agar AI xom video boshi yoki oxirida qora kadr qaytarsa ham, final video rasm bilan boshlanib rasm ustida tugaydi."""
+    ffmpeg_exe = get_ffmpeg_executable()
+
+    def fake_gen_img(image_prompt, output_path, format_key="9:16", **kwargs):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        # Yorqin moviy/oltin rangli aniq sahna rasmi
+        Image.new("RGB", (320, 320), (110, 175, 235)).save(output_path, format="PNG")
+        return output_path
+
+    def fake_anim_black_edges(image_path, motion_prompt, output_path, format_key="9:16", duration=4.0, **kwargs):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        # Boshi (0.4s) qora, o'rtasi yorqin (0.8s), oxiri (0.4s) qora bo'lgan xom video
+        subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=320x320:r=24:d=0.4",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x55AAFF:s=320x320:r=24:d=0.8",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=320x320:r=24:d=0.4",
+                "-filter_complex",
+                "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]",
+                "-map",
+                "[v]",
+                "-c:v",
+                "libx264",
+                str(output_path),
+            ],
+            capture_output=True,
+            check=True,
+        )
+        return output_path
+
+    def fake_voice_line(text, output_path, voice_name, **kwargs):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=480:duration=1.0",
+                "-c:a",
+                "libmp3lame",
+                str(output_path),
+            ],
+            capture_output=True,
+            check=True,
+        )
+        return 1.0, False
+
+    monkeypatch.setattr("services.cartoon_video.generate_cartoon_scene_image", fake_gen_img)
+    monkeypatch.setattr("services.cartoon_video.animate_scene_to_video", fake_anim_black_edges)
+    monkeypatch.setattr("services.cartoon_video.synthesize_voice_line", fake_voice_line)
+
+    script = CartoonScript(
+        title="Yorug' sahna",
+        mood="happy",
+        character_sheets={"Quyon": "white 3D rabbit"},
+        character_voices={NARRATOR_SPEAKER: "narrator"},
+        scenes=[
+            CartoonScene(
+                index=0,
+                lines=[CartoonDialogueLine(NARRATOR_SPEAKER, "Quyoncha bog'da o'ynadi.")],
+                image_prompt="3D white rabbit, single head per character, separated bodies, no text",
+                motion_prompt="rabbit hopping, single head per character, no text",
+                mood="happy",
+            )
+        ],
+        used_ai=False,
+    )
+
+    out_mp4 = tmp_path / "no_black.mp4"
+    result = create_cartoon_video(
+        story_text="Quyoncha bog'da o'ynadi.",
+        output_path=out_mp4,
+        format_key="1:1",
+        script=script,
+    )
+    assert result.file_path.exists()
+
+    for extra_args in ([], ["-sseof", "-0.12"]):
+        probe = subprocess.run(
+            [
+                ffmpeg_exe,
+                *extra_args,
+                "-i",
+                str(out_mp4),
+                "-vframes",
+                "1",
+                "-vf",
+                "scale=16:16,format=rgb24",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        avg_luma = sum(probe.stdout) / len(probe.stdout)
+        assert avg_luma > 80.0
 
 
 def test_cartoon_handlers_do_not_break_story_or_fairytale(monkeypatch):

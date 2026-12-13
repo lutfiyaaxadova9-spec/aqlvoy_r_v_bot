@@ -17,6 +17,11 @@ class UserSession:
     pending_quick_story_text: str | None = None
     fairytale_text: str = ""
     fairytale_analysis: Any = None
+    cartoon_text: str = ""
+    cartoon_format: str = "9:16"
+    cartoon_script: Any = None
+    cartoon_use_clone: bool = False
+    cartoon_use_elevenlabs: bool = False
     assistant_history: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -48,6 +53,11 @@ def clear_story_state(chat_id: int) -> UserSession:
         session.story_voice = "uz_female"
         session.fairytale_text = ""
         session.fairytale_analysis = None
+        session.cartoon_text = ""
+        session.cartoon_format = "9:16"
+        session.cartoon_script = None
+        session.cartoon_use_clone = False
+        session.cartoon_use_elevenlabs = False
         return session
 
 

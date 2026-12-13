@@ -413,7 +413,7 @@ def test_bottom_menu_keyboard_and_button_handlers():
     assert bot.reply_to.call_count >= 5
 
 
-def test_configure_bot_commands_registers_seven_commands():
+def test_configure_bot_commands_registers_expected_commands():
     bot = create_bot("123456:TEST_TOKEN")
     bot.set_my_commands = MagicMock()
     configure_bot_commands(bot)
@@ -423,6 +423,8 @@ def test_configure_bot_commands_registers_seven_commands():
         "start",
         "ai",
         "ertak",
+        "multfilm",
+        "ovoz",
         "story",
         "image",
         "help",

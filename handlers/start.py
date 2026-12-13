@@ -16,6 +16,8 @@ from services.fairytale_store import get_fairytale
 
 MENU_AI = "🤖 AI Asistent"
 MENU_FAIRYTALE = "🧚 Ovozli ertak"
+MENU_CARTOON = "🎥 3D Multfilm"
+MENU_VOICE_CLONE = "🎙 Ovoz klonlash"
 MENU_STORY = "🎬 Hikoyadan video"
 MENU_IMAGE = "🖼 Rasm ishlash"
 MENU_VIDEO_NOTE = "🔵 Dumaloq video"
@@ -26,6 +28,8 @@ MENU_CANCEL = "❌ Bekor qilish"
 BOTTOM_MENU_TEXTS = {
     MENU_AI,
     MENU_FAIRYTALE,
+    MENU_CARTOON,
+    MENU_VOICE_CLONE,
     MENU_STORY,
     MENU_IMAGE,
     MENU_VIDEO_NOTE,
@@ -39,6 +43,7 @@ def build_bottom_menu_keyboard() -> ReplyKeyboardMarkup:
     """Chat pastki qismida doimiy ko'rinadigan funksiyalar menyusini yaratadi."""
     markup = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True)
     markup.row(KeyboardButton(MENU_AI), KeyboardButton(MENU_FAIRYTALE))
+    markup.row(KeyboardButton(MENU_CARTOON), KeyboardButton(MENU_VOICE_CLONE))
     markup.row(KeyboardButton(MENU_STORY), KeyboardButton(MENU_IMAGE))
     markup.row(KeyboardButton(MENU_VIDEO_NOTE), KeyboardButton(MENU_INSTAGRAM))
     markup.row(KeyboardButton(MENU_HELP), KeyboardButton(MENU_CANCEL))
@@ -63,6 +68,8 @@ def _send_help_text(bot: TeleBot, message: Message) -> None:
         "/start — Bosh menyu va pastki tugmalar\n"
         "/ai — AI asistent bilan erkin suhbat va yordam\n"
         "/ertak — Ertak qahramonlariga alohida ovoz berish va QR-kod yaratish\n"
+        "/multfilm — Ertakdan harakatli 3D multfilm yaratish\n"
+        "/ovoz — Matnni klonlangan ovozda (.ogg) o'qib berish\n"
         "/story — Hikoya asosida video yaratishni boshlash\n"
         "/image — Rasm ishlash bo'yicha yo'riqnoma\n"
         "/cancel — Joriy jarayonni bekor qilish\n"
@@ -194,6 +201,37 @@ def register_bottom_menu_handlers(
                 "Menga ertak matnini yuboring. Aqlvoy qahramonlarni aniqlab, "
                 "har biriga alohida ovoz beradi va QR-kod yaratadi.\n\n"
                 "Bekor qilish: /cancel",
+                reply_markup=build_bottom_menu_keyboard(),
+            )
+            return
+
+        if choice == MENU_CARTOON:
+            clear_story_state(chat_id)
+            session = get_session(chat_id)
+            session.mode = "cartoon_text"
+            bot.reply_to(
+                message,
+                "🎥 3D Multfilm yaratish boshlandi!\n\n"
+                "Menga o'zbek tilidagi ertak matnini yuboring. Aqlvoy:\n"
+                "• Ertakni sahnalarga ajratadi\n"
+                "• Har bir sahna uchun alohida 3D rasm yaratadi\n"
+                "• Qahramonlarni haqiqiy harakatga keltiradi (subtitrsiz)\n"
+                "• Qahramonlarga mos ovoz va fon musiqasi qo'shadi\n\n"
+                "Bekor qilish: /cancel",
+                reply_markup=build_bottom_menu_keyboard(),
+            )
+            return
+
+        if choice == MENU_VOICE_CLONE:
+            clear_story_state(chat_id)
+            session = get_session(chat_id)
+            session.mode = "voice_clone_text"
+            bot.reply_to(
+                message,
+                "🎙 Ovoz klonlash rejimi yoqildi!\n\n"
+                "Menga o'zbek tilida matn yuboring — uni saqlangan qiz bola ovozida "
+                "(clean_voice.wav) o'qib, ovozli xabar (.ogg) ko'rinishida qaytaraman.\n\n"
+                "Chiqish: /cancel",
                 reply_markup=build_bottom_menu_keyboard(),
             )
             return

@@ -17,6 +17,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
       - key: OWNER_IDS
         sync: false
       - key: APPROVED_USER_IDS

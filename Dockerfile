@@ -13,6 +13,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY bot.py config.py ./
+COPY assets ./assets
 COPY handlers ./handlers
 COPY services ./services
 

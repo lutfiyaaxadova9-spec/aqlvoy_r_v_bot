@@ -78,6 +78,8 @@ def configure_bot_commands(bot: TeleBot, owner_ids: Iterable[int] = ()) -> None:
         BotCommand("start", "Bosh menyu va pastki tugmalar"),
         BotCommand("ai", "AI asistent bilan suhbat"),
         BotCommand("ertak", "Ovozli ertak va QR-kod yaratish"),
+        BotCommand("multfilm", "Ertakdan harakatli 3D multfilm yaratish"),
+        BotCommand("ovoz", "Matnni klonlangan ovozda (.ogg) o'qitish"),
         BotCommand("story", "Hikoyadan video yaratish"),
         BotCommand("image", "Rasm ishlash qo'llanmasi"),
         BotCommand("help", "Barcha imkoniyatlar va yordam"),
@@ -105,6 +107,9 @@ def create_bot(
     instagram_cookies_file: str | None = None,
     proxy_url: str | None = None,
     gemini_api_key: str | None = None,
+    hf_token: str | None = None,
+    elevenlabs_api_key: str | None = None,
+    elevenlabs_voice_id: str | None = None,
     owner_ids: Iterable[int] = (),
     approved_user_ids: Iterable[int] = (),
     access_store_path: Path | str | None = None,
@@ -117,6 +122,9 @@ def create_bot(
         instagram_cookies_file=instagram_cookies_file,
         proxy_url=proxy_url,
         gemini_api_key=gemini_api_key,
+        hf_token=hf_token,
+        elevenlabs_api_key=elevenlabs_api_key,
+        elevenlabs_voice_id=elevenlabs_voice_id,
         owner_ids=owner_ids,
         approved_user_ids=approved_user_ids,
         access_store_path=access_store_path,
@@ -196,6 +204,9 @@ def main() -> int:
         instagram_cookies_file=settings.instagram_cookies_file,
         proxy_url=settings.proxy_url,
         gemini_api_key=settings.gemini_api_key,
+        hf_token=settings.hf_token,
+        elevenlabs_api_key=settings.elevenlabs_api_key,
+        elevenlabs_voice_id=settings.elevenlabs_voice_id,
         owner_ids=settings.owner_ids,
         approved_user_ids=settings.approved_user_ids,
         access_store_path=settings.access_store_path,
@@ -211,8 +222,9 @@ def main() -> int:
     except apihelper.ApiTelegramException as exc:
         if exc.error_code == 409:
             logging.error(
-                "Telegram API 409 Conflict: xuddi shu BOT_TOKEN bilan bot boshqa joyda allaqachon ishlab turibdi. "
-                "Avval boshqa nusxani to'xtating."
+                "Telegram API 409 Conflict (%s): xuddi shu BOT_TOKEN bilan bot boshqa joyda allaqachon ishlab turibdi. "
+                "Avval boshqa nusxani to'xtating.",
+                exc.description,
             )
         elif exc.error_code == 401:
             logging.error(

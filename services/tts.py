@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 import edge_tts
+import requests
 
 from services.media import _parse_duration_seconds, get_ffmpeg_executable
 
@@ -118,3 +119,87 @@ def synthesize_speech(
         voice_name=preset[1],
         proxy_url=proxy_url,
     )
+
+
+def synthesize_speech_with_elevenlabs(
+    text: str,
+    output_path: Path,
+    api_key: str,
+    voice_id: str,
+    proxy_url: str | None = None,
+    model_id: str = "eleven_v3",
+    language_code: str | None = "uz",
+) -> float | None:
+    """Ixtiyoriy: ElevenLabs API orqali shaxsiy ovozda (masalan, oilaviy ovoz) MP3 yaratadi."""
+    cleaned = " ".join((text or "").split())
+    if not cleaned or not api_key or not voice_id:
+        return None
+
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id.strip()}"
+    headers = {
+        "xi-api-key": api_key.strip(),
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
+    payload: dict = {
+        "text": cleaned,
+        "model_id": model_id,
+        "voice_settings": {
+            "stability": 0.5,
+            "similarity_boost": 0.78,
+        },
+    }
+    if language_code:
+        payload["language_code"] = language_code
+    proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
+
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=45, proxies=proxies)
+        if resp.status_code != 200 or not resp.content:
+            logger.warning("ElevenLabs TTS xatosi (%s): %s", resp.status_code, resp.text[:250])
+            return None
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(resp.content)
+    except Exception as exc:
+        logger.warning("ElevenLabs TTS so'rovida xato: %s", exc)
+        return None
+
+    duration = get_audio_duration_seconds(output_path)
+    if duration is None or duration <= 0:
+        word_count = max(1, len(cleaned.split()))
+        return max(2.5, word_count * 0.45)
+    return duration
+
+
+def synthesize_voice_line(
+    text: str,
+    output_path: Path,
+    voice_name: str,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+    proxy_url: str | None = None,
+    elevenlabs_api_key: str | None = None,
+    elevenlabs_voice_id: str | None = None,
+    prefer_elevenlabs: bool = False,
+) -> tuple[float | None, bool]:
+    """Yagona ovoz provayderi: kerak bo'lganda ElevenLabs, aks holda bepul edge-tts ishlatadi."""
+    if prefer_elevenlabs and elevenlabs_api_key and elevenlabs_voice_id:
+        dur = synthesize_speech_with_elevenlabs(
+            text=text,
+            output_path=output_path,
+            api_key=elevenlabs_api_key,
+            voice_id=elevenlabs_voice_id,
+            proxy_url=proxy_url,
+        )
+        if dur is not None:
+            return dur, True
+
+    dur = synthesize_speech_direct(
+        text=text,
+        output_path=output_path,
+        voice_name=voice_name,
+        rate=rate,
+        pitch=pitch,
+        proxy_url=proxy_url,
+    )
+    return dur, False
